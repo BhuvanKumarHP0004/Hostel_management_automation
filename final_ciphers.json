@@ -1,0 +1,490 @@
+{
+  "name": "Hostel Mess Feedback Loop with AI Summary",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mess-feedback",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        560,
+        2256
+      ],
+      "id": "c1fe8bb5-3487-448d-85a2-54320257bee4",
+      "name": "Webhook Student Feedback",
+      "webhookId": "364218f2-7118-49f0-b2a0-15a642a7082c"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawInput = $input.first().json;\nconst reqBody = rawInput.body || rawInput;\n\nlet rollNumber = String(reqBody.roll_number || \"\").trim().toLowerCase();\nlet meal = String(reqBody.meal || \"\").trim();\nlet comment = String(reqBody.comment || \"\").trim();\n\nconst rawRating = String(reqBody.rating ?? \"\").trim();\nconst ratingNum = Number(rawRating);\nconst isValidRating = rawRating !== \"\" && Number.isInteger(ratingNum) && ratingNum >= 1 && ratingNum <= 5;\n\nlet feedbackDate = String(reqBody.date || \"\").trim();\nif (!feedbackDate) {\n    feedbackDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });\n}\n\nconst validMeals = [\"Breakfast\", \"Lunch\", \"Snacks\", \"Dinner\"];\nconst matchedMeal = validMeals.find(m => m.toLowerCase() === meal.toLowerCase());\n\nlet status = \"accepted\";\nlet message = \"Feedback recorded successfully.\";\n\nif (!rollNumber || !matchedMeal || !isValidRating) {\n    status = \"rejected\";\n    message = \"Invalid or missing information.\";\n} else {\n    meal = matchedMeal;\n}\n\nreturn [{\n    json: {\n        roll_number: rollNumber,\n        meal: meal,\n        rating: isValidRating ? ratingNum : reqBody.rating,\n        comment: comment,\n        date: feedbackDate,\n        status: status,\n        message: message\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        2256
+      ],
+      "id": "17bcda46-50be-4127-b15c-0de2f92c4b1a",
+      "name": "Validate & Process Feedback"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1_7pLoG1AeCwhD8dLvd_s-9nUBkBEQASiASIU_uQTm80",
+          "mode": "list",
+          "cachedResultName": "sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1_7pLoG1AeCwhD8dLvd_s-9nUBkBEQASiASIU_uQTm80/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1_7pLoG1AeCwhD8dLvd_s-9nUBkBEQASiASIU_uQTm80/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        2256
+      ],
+      "id": "853b0960-202b-4175-abd7-8763aced70e3",
+      "name": "Read Sheet For Dup Check",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "o6iQRpucy8il4PxN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const incoming = $('Validate & Process Feedback').first().json;\nconst existingRows = $input.all().map(r => r.json);\n\nlet status = incoming.status;\nlet message = incoming.message;\n\nfunction normalizeDate(d) {\n    if (!d) return '';\n    const s = String(d).trim();\n    return s.includes('T') ? s.split('T')[0] : s;\n}\n\nif (status === \"accepted\") {\n    const isDuplicate = existingRows.some(row => {\n        if (!row || !row.roll_number) return false;\n        return (\n            String(row.roll_number).trim().toLowerCase() === String(incoming.roll_number).trim().toLowerCase() &&\n            String(row.meal).trim().toLowerCase() === String(incoming.meal).trim().toLowerCase() &&\n            normalizeDate(row.date) === normalizeDate(incoming.date) &&\n            String(row.status || 'accepted').trim().toLowerCase() === 'accepted'\n        );\n    });\n    if (isDuplicate) {\n        status = \"duplicate\";\n        message = \"The same student already submitted feedback for that meal on that date.\";\n    }\n}\n\nreturn [{\n    json: {\n        roll_number: incoming.roll_number,\n        meal: incoming.meal,\n        rating: incoming.rating,\n        comment: incoming.comment,\n        date: incoming.date,\n        status: status,\n        message: message\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        2256
+      ],
+      "id": "3deb45c1-0072-473e-abdd-1a416c992fbf",
+      "name": "check duplicate"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-accepted-001",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "accepted",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        2256
+      ],
+      "id": "51345f57-2a43-434d-9ffe-87b7d2e8ad88",
+      "name": "IF Accepted"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1_7pLoG1AeCwhD8dLvd_s-9nUBkBEQASiASIU_uQTm80",
+          "mode": "list",
+          "cachedResultName": "sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1_7pLoG1AeCwhD8dLvd_s-9nUBkBEQASiASIU_uQTm80/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1_7pLoG1AeCwhD8dLvd_s-9nUBkBEQASiASIU_uQTm80/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "roll_number",
+              "displayName": "roll_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "meal",
+              "displayName": "meal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "rating",
+              "displayName": "rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "comment",
+              "displayName": "comment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        2144
+      ],
+      "id": "addae376-45a4-44b0-a65b-486574cfe4cd",
+      "name": "Google Sheets Store",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "o6iQRpucy8il4PxN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $('check duplicate').first().json;\nreturn [{\n    json: {\n        status: item.status,\n        message: item.message\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        2256
+      ],
+      "id": "48e63493-8419-4491-87fa-36789d793c86",
+      "name": "Format Feedback Response"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1968,
+        2256
+      ],
+      "id": "767b6194-ba45-4b1c-9cda-0c71e0d5439a",
+      "name": "Respond Feedback Status"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mess-report",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        2544
+      ],
+      "id": "f0dc2a21-b7d6-48ed-852c-274d0fc41a6d",
+      "name": "Webhook Warden Report",
+      "webhookId": "a2b3c4d5-e6f7-8901-bcde-f12345678902"
+    },
+    {
+      "parameters": {
+        "jsCode": "const wh = $('Webhook Warden Report').first().json;\nconst reqBody = wh.body || wh;\nlet queryDate = String(reqBody.date || wh.query?.date || '').trim();\n\nif (!queryDate) {\n    queryDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });\n}\n\nreturn [{\n    json: {\n        report_date: queryDate\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        2544
+      ],
+      "id": "1e334b5f-0375-44a0-8d8a-2f83f6494716",
+      "name": "Fetch Day's Data"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1_7pLoG1AeCwhD8dLvd_s-9nUBkBEQASiASIU_uQTm80",
+          "mode": "list",
+          "cachedResultName": "sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1_7pLoG1AeCwhD8dLvd_s-9nUBkBEQASiASIU_uQTm80/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1_7pLoG1AeCwhD8dLvd_s-9nUBkBEQASiASIU_uQTm80/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1568,
+        2544
+      ],
+      "id": "5d2c2277-d959-4b45-9d73-0d0db4e639dc",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "o6iQRpucy8il4PxN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const queryDate = $('Fetch Day\\'s Data').first().json.report_date;\n\nfunction normalizeDate(d) {\n    if (!d) return '';\n    const s = String(d).trim();\n    return s.includes('T') ? s.split('T')[0] : s;\n}\n\n// Get rows from Google Sheets\nconst allRows = $input.all().map(r => r.json);\n\n// Filter only accepted rows matching queryDate\nconst dayFeedback = allRows.filter(r =>\n    r &&\n    r.roll_number &&\n    normalizeDate(r.date) === queryDate &&\n    String(r.status || 'accepted').trim().toLowerCase() === 'accepted'\n);\n\nconst totalResponses = dayFeedback.length;\n\n// Overall rating (rounded to 2 decimals, or null when 0 responses)\nlet overallRating = null;\nif (totalResponses > 0) {\n    const sum = dayFeedback.reduce((acc, r) => acc + parseFloat(r.rating || 0), 0);\n    overallRating = parseFloat((sum / totalResponses).toFixed(2));\n}\n\n// All 4 meals in exact order: Breakfast, Lunch, Snacks, Dinner\nconst mealNames = [\"Breakfast\", \"Lunch\", \"Snacks\", \"Dinner\"];\nconst mealsData = mealNames.map(mealName => {\n    const mealRows = dayFeedback.filter(r => String(r.meal || '').trim().toLowerCase() === mealName.toLowerCase());\n    const responses = mealRows.length;\n    let avgRating = null;\n    if (responses > 0) {\n        const sum = mealRows.reduce((acc, r) => acc + parseFloat(r.rating || 0), 0);\n        avgRating = parseFloat((sum / responses).toFixed(2));\n    }\n    return {\n        meal: mealName,\n        responses: responses,\n        average_rating: avgRating\n    };\n});\n\n// Meals requiring attention (average_rating < 2.5)\nconst mealsRequiringAttention = mealsData\n    .filter(m => m.average_rating !== null && m.average_rating < 2.5)\n    .map(m => m.meal);\n\n// Top complaints (up to 3) & hygiene concerns\nconst complaintCounts = {};\nconst hygieneKeywords = [\"insect\", \"insects\", \"hair\", \"dirty\", \"spoiled\", \"bug\", \"bugs\", \"worm\", \"worms\", \"fly\", \"flies\", \"utensil\", \"utensils\", \"cockroach\", \"cockroaches\", \"mold\", \"rotten\", \"unclean\", \"unhygienic\", \"stale\"];\nconst hygieneConcerns = [];\n\ndayFeedback.forEach(r => {\n    const rawComment = String(r.comment || \"\").trim();\n    const lowerComment = rawComment.toLowerCase();\n    if (rawComment !== \"\") {\n        if (hygieneKeywords.some(kw => lowerComment.includes(kw))) {\n            hygieneConcerns.push(rawComment);\n        } else if (parseFloat(r.rating || 5) <= 3) {\n            complaintCounts[rawComment] = (complaintCounts[rawComment] || 0) + 1;\n        }\n    }\n});\n\nconst topComplaints = Object.entries(complaintCounts)\n    .sort((a, b) => b[1] - a[1])\n    .slice(0, 3)\n    .map(([complaint, mentions]) => ({ complaint, mentions }));\n\nreturn [{\n    json: {\n        date: queryDate,\n        total_responses: totalResponses,\n        overall_rating: overallRating,\n        meals: mealsData,\n        meals_requiring_attention: mealsRequiringAttention,\n        top_complaints: topComplaints,\n        hygiene_concerns: hygieneConcerns\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        2544
+      ],
+      "id": "0ad18a46-7e96-4627-86e0-fd429cd13d4b",
+      "name": "Format Warden Report JSON"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1968,
+        2544
+      ],
+      "id": "9a80f1bb-0372-44d2-b060-dc86160e6f5a",
+      "name": "Respond Warden Report"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Student Feedback": {
+      "main": [
+        [
+          {
+            "node": "Validate & Process Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Process Feedback": {
+      "main": [
+        [
+          {
+            "node": "Read Sheet For Dup Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sheet For Dup Check": {
+      "main": [
+        [
+          {
+            "node": "check duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check duplicate": {
+      "main": [
+        [
+          {
+            "node": "IF Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Accepted": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets Store",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Feedback Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets Store": {
+      "main": [
+        [
+          {
+            "node": "Format Feedback Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Feedback Response": {
+      "main": [
+        [
+          {
+            "node": "Respond Feedback Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Warden Report": {
+      "main": [
+        [
+          {
+            "node": "Fetch Day's Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Day's Data": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Format Warden Report JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Warden Report JSON": {
+      "main": [
+        [
+          {
+            "node": "Respond Warden Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "6ca76f17-f64f-42e9-95d5-2e2352072e75",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "340316c13c64e963e40cc4d37dcd3366bdf18b0c2af2dd542faeb2d49a083608"
+  },
+  "nodeGroups": [],
+  "id": "DjAkiy257X3NvCTw",
+  "tags": []
+}
